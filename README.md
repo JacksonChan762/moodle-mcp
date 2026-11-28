@@ -248,3 +248,21 @@ Your school's Moodle has to allow the mobile app, so if the Moodle phone app sig
 ## License
 
 [MIT](LICENSE). Not affiliated with Moodle Pty Ltd or any school.
+
+## ChatGPT / remote MCP extension
+
+This fork preserves the original Moodle tools and adds three read-only tools:
+
+- `moodle_export_file`: original file bytes as an MCP embedded binary resource (default 4 MiB, maximum configurable 8 MiB). Whether a client materializes this as a native attachment depends on its support and any MCP proxy. Use `moodle_file_text` as a fallback.
+- `moodle_courses_compact`: enrolled courses through the enrolment API (includes past and future).
+- `moodle_find_course_files`: targeted discovery in a single course.
+
+Install on your existing MCP host:
+
+```sh
+uv tool install --force git+https://github.com/JacksonChan762/moodle-mcp.git
+```
+
+Continue using the existing `moodle-mcp` command and authentication settings. Refresh the tool list in your MCP gateway and ChatGPT. The server uses stdio; a remote gateway is still required for remote clients. The new export tool only accepts HTTPS file URLs from the configured Moodle site, blocks redirects, and does not include the Moodle token in returned resources. Existing upstream tools retain their original behavior and permissions; disable write tools at the gateway if read-only access is required.
+
+Live ChatGPT attachment compatibility and timeout improvements require end-to-end testing on the deployed gateway.
