@@ -1,0 +1,10 @@
+*
+!src/
+!src/**
+!README.md
+!LICENSE
+!pyproject.toml
+!uv.lock
+**/__pycache__/
+**/*.token
+**/config.json

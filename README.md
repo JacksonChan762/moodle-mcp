@@ -1,9 +1,7 @@
-<p align="center">
-  <img src="assets/banner.svg" alt="moodle-mcp: ask Claude what's due, read course files, check grades" width="100%">
-</p>
+# EdUHK Moodle MCP
 
 <p align="center">
-  <a href="https://github.com/ralstonraphael/moodle-mcp/actions/workflows/ci.yml"><img src="https://github.com/ralstonraphael/moodle-mcp/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/JacksonChan762/moodle-mcp/actions/workflows/ci.yml"><img src="https://github.com/JacksonChan762/moodle-mcp/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/MCP-stdio%20server-F98012" alt="MCP stdio server">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e" alt="MIT license"></a>
@@ -20,12 +18,20 @@
 
 ---
 
-moodle-mcp connects Claude to your Moodle account. From the chat you can ask what's due, have Claude open a reading or pull the text out of lecture slides, or check a grade.
+This unofficial fork of [Moodle MCP](https://github.com/ralstonraphael/moodle-mcp) defaults to [EdUHK Moodle](https://moodle.eduhk.hk/). It runs as a stdio server for ChatGPT via an MCP gateway or any compatible local client. All displayed times use Hong Kong time (HKT, UTC+8), including on servers running in UTC. Unix timestamps are unchanged.
 
-It's about 950 lines of Python running on your own laptop. It signs in with the personal token Moodle gives its phone app and calls the same web-service API the app uses, so Claude sees what you'd see in the app and nothing more. It doesn't scrape pages or ask for your password.
+## Optional SonicWall deployment
 
-> [!NOTE]
-> It defaults to `moodle.trincoll.edu`, but it works with any Moodle site that allows the Moodle mobile app. See [Other schools](#other-schools).
+[Run Moodle and SonicWall with Docker Compose](deploy/README.md) on an approved Linux host. The helper supports local health checks, a VPN-only reload and recovery after client exits. Microsoft MFA remains interactive.
+
+## EdUHK setup
+
+1. Set the Moodle process environment variable `MOODLE_URL=https://moodle.eduhk.hk` if migrating from another site. Existing explicit site settings take precedence over the default. Use a fresh EdUHK mobile service token via `moodle auth` or a private `MOODLE_TOKEN` secret. Check the URL before signing in.
+2. Restart just the Moodle process and refresh tools. Run `moodle_whoami` to verify the account, site, time zone and route. Use `moodle_courses_compact(course_code="INT4089")` to find course IDs. Check the section and term before choosing an ID.
+3. For an authorized proxy, set `MOODLE_PROXY` **only on the Moodle child process**. Supply a complete SOCKS5, HTTP or HTTPS proxy URL with an explicit port. Use the gateway secret store for credentials. Set optional `MOODLE_PROXY_TIMEOUT` to 1–60 seconds (default 10) for connection setup. File export retains its shorter connection limit.
+4. Leave `MOODLE_PROXY` unset for normal HTTPX environment handling. With an explicit proxy, the client ignores environment proxy overrides and fails on connection errors without retrying directly. A blank value is invalid. The route field identifies the configured mode and does not verify VPN identity.
+
+In standalone mode, the proxy must already be reachable from the Moodle process. The Python client does not manage VPN authentication. No changes to Nextcloud or SNI Gateway are required. A disconnected MCP gateway must be restored separately. Only HTTPS files on the configured Moodle site are supported. Redirects are blocked to keep the token on that site.
 
 ## Things to ask
 
@@ -55,7 +61,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 ### 1. Install
 
 ```bash
-uv tool install git+https://github.com/ralstonraphael/moodle-mcp
+uv tool install git+https://github.com/JacksonChan762/moodle-mcp
 ```
 
 This installs two commands, `moodle` for you and `moodle-mcp` for Claude. If your shell then says `command not found`, run `uv tool update-shell` and open a new terminal.
@@ -193,7 +199,7 @@ Each request is a POST to Moodle's [web-service API](https://docs.moodle.org/dev
 To add a tool, clone the repo and install it in editable mode so your commands run the code you're changing:
 
 ```bash
-git clone https://github.com/ralstonraphael/moodle-mcp && cd moodle-mcp
+git clone https://github.com/JacksonChan762/moodle-mcp && cd moodle-mcp
 uv tool install --force --editable .
 
 moodle functions calendar                # 1. find an API function
@@ -254,7 +260,7 @@ Your school's Moodle has to allow the mobile app, so if the Moodle phone app sig
 This fork preserves the original Moodle tools and adds three read-only tools:
 
 - `moodle_export_file`: original file bytes as an MCP embedded binary resource (default 4 MiB, maximum configurable 8 MiB). Whether a client materializes this as a native attachment depends on its support and any MCP proxy. Use `moodle_file_text` as a fallback.
-- `moodle_courses_compact`: enrolled courses through the enrolment API (includes past and future).
+- `moodle_courses_compact`: enrolled courses, optionally filtered by course code, including past and future.
 - `moodle_find_course_files`: targeted discovery in a single course.
 
 Install on your existing MCP host:

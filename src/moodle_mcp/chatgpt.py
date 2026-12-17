@@ -8,11 +8,13 @@ import logging
 import mimetypes
 import os
 import time
-from pathlib import PurePosixPath
-from urllib.parse import parse_qsl, quote, unquote, urlsplit, urlunsplit
+from urllib.parse import quote
 
 import httpx
 from mcp.types import BlobResourceContents, CallToolResult, EmbeddedResource, TextContent, ToolAnnotations
+
+from .client import MoodleError as ExportError
+from .client import validated_file_url as _validated_url
 from .server import m, mcp
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -20,41 +22,6 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 MAX_BYTES = min(8 * 1024 * 1024, max(1, int(os.getenv("MOODLE_EXPORT_MAX_BYTES", 4 * 1024 * 1024))))
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True, idempotentHint=True)
-
-
-class ExportError(Exception):
-    """Credential-free error."""
-
-
-def _origin(parsed):
-    return parsed.scheme.lower(), (parsed.hostname or "").lower(), parsed.port or 443
-
-
-def _validated_url(fileurl: str, site_url: str):
-    try:
-        base, src = urlsplit(site_url), urlsplit(fileurl)
-        if (base.scheme != "https" or src.scheme != "https" or _origin(src) != _origin(base)
-                or src.username or src.password or src.fragment):
-            raise ExportError("Only HTTPS Moodle file URLs on the configured site are allowed.")
-        root = base.path.rstrip("/")
-        path = src.path
-        ordinary, mobile = root + "/pluginfile.php/", root + "/webservice/pluginfile.php/"
-        if path.startswith(ordinary):
-            path = mobile + path[len(ordinary):]
-        elif not path.startswith(mobile):
-            raise ExportError("Use a pluginfile.php URL returned by a Moodle tool.")
-        decoded = unquote(path)
-        if (any(p in {".", ".."} for p in decoded.split("/")) or "\\" in decoded
-                or any(ord(c) < 32 or ord(c) == 127 for c in decoded)):
-            raise ExportError("Invalid Moodle file path.")
-        name = unquote(PurePosixPath(path).name)
-        if not name or name in {".", ".."} or any(c in name for c in "/\\"):
-            raise ExportError("Invalid Moodle file name.")
-        params = [(k, v) for k, v in parse_qsl(src.query, keep_blank_values=True)
-                  if k in {"forcedownload", "preview", "offline"}]
-        return urlunsplit((src.scheme, src.netloc, path, "", "")), params, name
-    except ValueError:
-        raise ExportError("Invalid Moodle file URL.") from None
 
 
 def _fetch_file(client, fileurl: str):
@@ -121,10 +88,13 @@ def moodle_export_file(fileurl: str) -> CallToolResult:
 
 
 @mcp.tool(annotations=READ_ONLY)
-def moodle_courses_compact() -> list[dict]:
-    """Get enrolled course IDs and names, including past and future courses."""
+def moodle_courses_compact(course_code: str = "") -> list[dict]:
+    """List all enrolled courses or filter by EdUHK course code, e.g. INT4089. Includes past and future sections."""
     client = m()
     raw = client.call("core_enrol_get_users_courses", userid=client.me["userid"])
+    if course_code.strip():
+        code = "".join(course_code.upper().split())
+        raw = [c for c in raw if code in "".join(f"{c.get('shortname')} {c.get('fullname')}".upper().split())]
     return [{"id": c["id"], "shortname": c.get("shortname"), "fullname": c.get("fullname")} for c in raw]
 
 

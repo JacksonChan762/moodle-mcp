@@ -13,6 +13,7 @@ mcp = FastMCP(
     "moodle",
     instructions=(
         "Tools for the user's Moodle site, acting as the user with their own permissions. "
+        "All displayed dates use Hong Kong time (UTC+8). For EdUHK course codes match the correct semester and section. "
         "Ids: course_id = course/view.php?id=…, cmid = the id in any mod/<type>/view.php?id=… link, "
         "assign_id = the assignment instance id returned by moodle_assignments. "
         "Start with moodle_deadlines for 'what is due', moodle_courses for ids, moodle_course_contents to browse. "

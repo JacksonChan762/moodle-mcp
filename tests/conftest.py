@@ -11,6 +11,8 @@ def isolated_config(tmp_path, monkeypatch):
     monkeypatch.setattr(mc, "CONFIG_PATH", path)
     monkeypatch.delenv("MOODLE_URL", raising=False)
     monkeypatch.delenv("MOODLE_TOKEN", raising=False)
+    monkeypatch.delenv("MOODLE_PROXY", raising=False)
+    monkeypatch.delenv("MOODLE_PROXY_TIMEOUT", raising=False)
     return path
 
 
