@@ -10,6 +10,7 @@ services:
       - ./runtime/display:/session
     tmpfs:
       - /tmp:mode=1777
+      - /home/operatorct:uid=1000,gid=1000,mode=0700,size=512m
     shm_size: 512mb
     healthcheck:
       test: ["CMD", "python3", "/opt/tunnel.py", "status"]

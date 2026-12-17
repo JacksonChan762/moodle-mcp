@@ -33,6 +33,10 @@ case "${1:-help}" in
     compose ps
     compose exec -T vpn python3 /opt/tunnel.py status
     ;;
+  firefox)
+    compose exec -T -d -u operatorct -e DISPLAY=:99 -e HOME=/home/operatorct vpn firefox-esr --new-window about:addons
+    echo "Open the private SSH display to check Bitwarden and unlock it yourself."
+    ;;
   login)
     socket="$PWD/runtime/display/display.sock"
     test -S "$socket" || { echo 'Display unavailable. Check VPN container logs.' >&2; exit 1; }
@@ -53,5 +57,5 @@ case "${1:-help}" in
     ;;
   restart) compose up -d --force-recreate vpn moodle ;;
   down) compose down ;;
-  *) echo 'Usage: bash eduhk.sh setup|token|mcp|check|status|login|reload|restart|down' ;;
+  *) echo 'Usage: bash eduhk.sh setup|token|mcp|check|status|login|firefox|reload|restart|down' ;;
 esac

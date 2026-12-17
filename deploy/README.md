@@ -38,6 +38,20 @@ bash eduhk.sh check
 
 Status checks the local relay and TUN only. Check makes one authenticated Moodle request and prints account details. Run it privately. A healthy TUN alone cannot prove that SSO or the Moodle token is valid.
 
+## Bitwarden in Firefox ESR
+
+Rebuild with `bash eduhk.sh setup` during a maintenance window. This can interrupt an existing VPN session. Run `bash eduhk.sh login` to see the SSH command. Open the private display, then run `bash eduhk.sh firefox` to open the extensions screen. Wait for Bitwarden to appear on first launch. Check `about:policies` for policy errors.
+
+The image downloads [Bitwarden from Mozilla Add-ons](https://addons.mozilla.org/firefox/addon/bitwarden-password-manager/) during the build. The installer checks the SHA-256, extension ID and minimum Firefox version. Firefox verifies the signed XPI. The pinned build is 2026.11.1 and requires Firefox 141 or later. Update the installer URL and hash together when upgrading.
+
+Use this only if you trust the NAS and its administrators with an unlocked vault. Prefer an account limited to the required login. Keep the vault locked until needed. Do not save a master password, MFA seed or vault credentials in Compose, scripts or the repository.
+
+1. Sign in to the official extension yourself. Keep autofill on page load off. Choose a short vault timeout and disable automatic TOTP copying if you do not need clipboard fallback.
+2. Start the official SonicWall sign-in. Check the Microsoft origin and the matching login entry. In Firefox, select the Bitwarden entry to trigger autofill. When prompted for a code, use the [integrated authenticator](https://bitwarden.com/help/integrated-authenticator/) with a TOTP-enabled account. Review and submit the sign-in yourself.
+3. Lock the vault immediately after use and close the SSH forwarding session. The VNC clipboard is disabled. If SonicWall uses an embedded window or the Microsoft prompt requires number matching, Firefox cannot autofill that step. Use the official interactive method instead.
+
+The Firefox and Connect Tunnel user home is a private tmpfs. Restarting or recreating the VPN container clears this home and requires a new sign-in. A VPN-only reload does not clear the browser. Closing VNC does not lock Bitwarden. The host may swap memory to disk. No vault credentials are provisioned by the image.
+
 ## Connect an MCP host
 
 For a stdio launcher running under the same Docker account on the host, configure the absolute script path.

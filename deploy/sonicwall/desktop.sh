@@ -16,7 +16,7 @@ runuser -u operatorct -- env DISPLAY=:99 HOME=/home/operatorct BROWSER=firefox-e
   for i in {1..30}; do xdpyinfo >/dev/null 2>&1 && break; sleep 0.3; done
   xdpyinfo >/dev/null
   openbox &
-  x11vnc -display :99 -listen 127.0.0.1 -no6 -rfbport 5900 -forever -nopw -quiet &
+  x11vnc -display :99 -listen 127.0.0.1 -no6 -nosel -rfbport 5900 -forever -nopw -quiet &
   bash /opt/client.sh &
   wait -n
 ' &
