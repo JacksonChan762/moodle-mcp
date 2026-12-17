@@ -13,9 +13,8 @@ services:
     shm_size: 512mb
     healthcheck:
       test: ["CMD", "python3", "/opt/tunnel.py", "status"]
-      interval: 20s
+      interval: ${VPN_HEALTH_INTERVAL:-5m}
       timeout: 4s
-      start_period: 60s
       retries: 2
   moodle:
     build:

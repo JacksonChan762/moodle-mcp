@@ -64,7 +64,7 @@ The launcher runs docker compose exec -T moodle moodle-mcp. The service waits fo
 | bash eduhk.sh restart | Recreate both containers after a namespace or desktop failure. Reopen the MCP session and sign in again |
 | bash eduhk.sh down | Remove the containers. The token file stays on disk |
 
-Docker restarts exited containers unless stopped. The local supervisor reopens a closed client with increasing delays. It never submits credentials. Every 20 seconds the health check inspects local state only. No synthetic Moodle traffic, MFA automation, session extension or automatic retry of submissions occurs. An expired session can leave the UI open while the TUN is down. Reopen the display and sign in. New connections re-evaluate the tunnel after recovery. Check Moodle before repeating a submission interrupted by a disconnect.
+Docker restarts exited containers unless stopped. The local supervisor reopens a closed client with increasing delays. It never submits credentials. The health check inspects local state every five minutes by default. Set `VPN_HEALTH_INTERVAL=10m` in the project .env file to change it, then rerun setup. Two consecutive failures mark the VPN unhealthy. Use `bash eduhk.sh status` for an immediate check. No synthetic Moodle traffic, MFA automation, session extension or automatic retry of submissions occurs. An expired session can leave the UI open while the TUN is down. Reopen the display and sign in. New connections re-evaluate the tunnel after recovery. Check Moodle before repeating a submission interrupted by a disconnect.
 
 ## Network boundary and acceptance checks
 
