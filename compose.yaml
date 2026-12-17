@@ -1,0 +1,44 @@
+name: eduhk-moodle
+services:
+  vpn:
+    build: ./deploy/sonicwall
+    init: true
+    restart: unless-stopped
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    volumes:
+      - ./runtime/display:/session
+    tmpfs:
+      - /tmp:mode=1777
+    shm_size: 512mb
+    healthcheck:
+      test: ["CMD", "python3", "/opt/tunnel.py", "status"]
+      interval: 20s
+      timeout: 4s
+      start_period: 60s
+      retries: 2
+  moodle:
+    build:
+      context: .
+      dockerfile: deploy/Moodle.Dockerfile
+    network_mode: service:vpn
+    depends_on:
+      vpn:
+        condition: service_started
+        restart: true
+    restart: unless-stopped
+    user: "${MCP_UID:?Run bash eduhk.sh setup}:${MCP_GID:?Run bash eduhk.sh setup}"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:mode=1777
+    environment:
+      HOME: /tmp
+      MOODLE_URL: https://moodle.eduhk.hk
+      MOODLE_PROXY: http://127.0.0.1:18081
+      MOODLE_MCP_CONFIG: /run/eduhk/config.json
+    volumes:
+      - ./runtime/credentials:/run/eduhk:ro
+    command: ["sleep", "infinity"]

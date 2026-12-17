@@ -20,6 +20,10 @@
 
 This unofficial fork of [Moodle MCP](https://github.com/ralstonraphael/moodle-mcp) defaults to [EdUHK Moodle](https://moodle.eduhk.hk/). It runs as a stdio server for ChatGPT via an MCP gateway or any compatible local client. All displayed times use Hong Kong time (HKT, UTC+8), including on servers running in UTC. Unix timestamps are unchanged.
 
+## Optional SonicWall deployment
+
+[Run Moodle and SonicWall with Docker Compose](deploy/README.md) on an approved Linux host. The helper supports local health checks, a VPN-only reload and recovery after client exits. Microsoft MFA remains interactive.
+
 ## EdUHK setup
 
 1. Set the Moodle process environment variable `MOODLE_URL=https://moodle.eduhk.hk` if migrating from another site. Existing explicit site settings take precedence over the default. Use a fresh EdUHK mobile service token via `moodle auth` or a private `MOODLE_TOKEN` secret. Check the URL before signing in.
@@ -27,7 +31,7 @@ This unofficial fork of [Moodle MCP](https://github.com/ralstonraphael/moodle-mc
 3. For an authorized proxy, set `MOODLE_PROXY` **only on the Moodle child process**. Supply a complete SOCKS5, HTTP or HTTPS proxy URL with an explicit port. Use the gateway secret store for credentials. Set optional `MOODLE_PROXY_TIMEOUT` to 1–60 seconds (default 10) for connection setup. File export retains its shorter connection limit.
 4. Leave `MOODLE_PROXY` unset for normal HTTPX environment handling. With an explicit proxy, the client ignores environment proxy overrides and fails on connection errors without retrying directly. A blank value is invalid. The route field identifies the configured mode and does not verify VPN identity.
 
-This client does not start SonicWall, renew VPN sessions or approve MFA. The proxy must already be reachable from the Moodle process. No changes to Nextcloud or SNI Gateway are required. A disconnected MCP gateway must be restored separately. Only HTTPS files on the configured Moodle site are supported. Redirects are blocked to keep the token on that site.
+In standalone mode, the proxy must already be reachable from the Moodle process. The Python client does not manage VPN authentication. No changes to Nextcloud or SNI Gateway are required. A disconnected MCP gateway must be restored separately. Only HTTPS files on the configured Moodle site are supported. Redirects are blocked to keep the token on that site.
 
 ## Things to ask
 
