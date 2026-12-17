@@ -33,6 +33,14 @@ case "${1:-help}" in
     compose ps
     compose exec -T vpn python3 /opt/tunnel.py status
     ;;
+  login)
+    socket="$PWD/runtime/display/display.sock"
+    test -S "$socket" || { echo 'Display unavailable. Check VPN container logs.' >&2; exit 1; }
+    echo 'Run this on your own computer after replacing USER@NAS with your SSH destination.'
+    printf 'ssh -NT -o ExitOnForwardFailure=yes -L %q USER@NAS\n' "127.0.0.1:15900:$socket"
+    echo 'Open your local VNC viewer on 127.0.0.1 port 15900. Complete Microsoft MFA in the official window.'
+    echo 'Close SSH forwarding after use. Never send a verification code to the MCP server.'
+    ;;
   reload)
     # Stop only the supervised Connect Tunnel process group, never the MCP host.
     compose exec -T -u operatorct vpn bash -ec '
@@ -45,5 +53,5 @@ case "${1:-help}" in
     ;;
   restart) compose up -d --force-recreate vpn moodle ;;
   down) compose down ;;
-  *) echo 'Usage: bash eduhk.sh setup|token|mcp|check|status|reload|restart|down' ;;
+  *) echo 'Usage: bash eduhk.sh setup|token|mcp|check|status|login|reload|restart|down' ;;
 esac

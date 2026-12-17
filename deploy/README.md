@@ -73,3 +73,11 @@ The Moodle HTTPX client uses an internal HTTP CONNECT relay on loopback. It acce
 Before regular use, verify that check fails without a VPN, succeeds after sign-in and fails again after disconnect. Run reload and repeat the check after reauthentication. Confirm that unrelated host services stay reachable. If the VPN container is replaced or a connection stays unhealthy, use restart to refresh the shared namespace. Do not remove the TUN binding to work around a failure.
 
 For permanent removal, sign out, stop the services and remove the local token file. Docker image layers contain client software and should stay private.
+
+## Optional Unraid User Scripts plugin
+
+On the NAS, add a script in **Settings → User Scripts**. Paste the reviewed contents of [vpn-watch.sh](unraid/vpn-watch.sh) directly into the plugin. Use the custom schedule `*/5 * * * *` and enable Unraid notifications. The plugin runs on the host with Docker access. Do not run a mutable checkout as root or give the containers Docker socket access. The plugin monitors a running Compose project. It does not install Compose or set up the VPN for you.
+
+The script checks the Docker health result every five minutes and sends one warning per outage and one notice on recovery. Initial startup and a removed project are silent. A stopped container triggers a warning. Missing Docker access causes a script error. The state resets on NAS reboot. Two failed five-minute health checks and the next scheduled poll can take about 15 minutes. Local health cannot identify an expired MFA session with certainty.
+
+Run `bash eduhk.sh login` as the deployment account to print the SSH forwarding command. On your own device, open the forwarded display and complete the official Microsoft prompt using your registered method. If asked for a six-digit code, use your local Bitwarden extension to view it. No Bitwarden vault, TOTP seed or one-time code is read by the script. Run `bash eduhk.sh check` to verify Moodle after sign-in.
