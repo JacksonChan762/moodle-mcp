@@ -1,6 +1,6 @@
 import asyncio
 
-from moodle_mcp import server
+from moodle_mcp import chatgpt, server
 
 WRITES = {"moodle_submit_assignment", "moodle_call", "moodle_download"}
 
@@ -11,7 +11,8 @@ def _tools():
 
 def test_all_tools_registered():
     names = {t.name for t in _tools()}
-    assert len(names) == 17  # bump this when you add a tool
+    assert chatgpt.mcp is server.mcp
+    assert len(names) == 20  # bump this when you add a tool
     assert {"moodle_deadlines", "moodle_read", "moodle_functions"} <= names
 
 

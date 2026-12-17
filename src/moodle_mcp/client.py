@@ -15,15 +15,16 @@ import os
 import re
 import time
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlsplit, urlunsplit
 
 import httpx
 
-DEFAULT_URL = "https://moodle.trincoll.edu"
+DEFAULT_URL = "https://moodle.eduhk.hk"
+HKT = timezone(timedelta(hours=8), "HKT")
 CONFIG_PATH = Path(os.environ.get("MOODLE_MCP_CONFIG", "~/.config/moodle-mcp/config.json")).expanduser()
 
 
@@ -35,11 +36,44 @@ class MoodleError(RuntimeError):
 
 # ---------------------------------------------------------------- config
 
+def _origin(parsed):
+    return parsed.scheme.lower(), (parsed.hostname or "").lower(), parsed.port or 443
+
+
+def validated_file_url(fileurl: str, site_url: str):
+    try:
+        base, src = urlsplit(site_url), urlsplit(fileurl)
+        if (base.scheme != "https" or src.scheme != "https" or _origin(src) != _origin(base)
+                or src.username or src.password or src.fragment):
+            raise MoodleError("Only HTTPS Moodle file URLs on the configured site are allowed.")
+        root = base.path.rstrip("/")
+        path = src.path
+        ordinary, mobile = root + "/pluginfile.php/", root + "/webservice/pluginfile.php/"
+        if path.startswith(ordinary):
+            path = mobile + path[len(ordinary):]
+        elif not path.startswith(mobile):
+            raise MoodleError("Use a pluginfile.php URL returned by a Moodle tool.")
+        decoded = unquote(path)
+        if (any(p in {".", ".."} for p in decoded.split("/")) or "\\" in decoded
+                or any(ord(c) < 32 or ord(c) == 127 for c in decoded)):
+            raise MoodleError("Invalid Moodle file path.")
+        name = unquote(PurePosixPath(path).name)
+        if not name or name in {".", ".."} or any(c in name for c in "/\\"):
+            raise MoodleError("Invalid Moodle file name.")
+        params = [(k, v) for k, v in parse_qsl(src.query, keep_blank_values=True)
+                  if k in {"forcedownload", "preview", "offline"}]
+        return urlunsplit((src.scheme, src.netloc, path, "", "")), params, name
+    except ValueError:
+        raise MoodleError("Invalid Moodle file URL.") from None
+
+
 def load_config() -> dict:
     cfg: dict = {}
     if CONFIG_PATH.exists():
         cfg = json.loads(CONFIG_PATH.read_text())
     if os.environ.get("MOODLE_URL"):
+        if os.environ["MOODLE_URL"].rstrip("/") != cfg.get("url", "").rstrip("/"):
+            cfg.pop("token", None)
         cfg["url"] = os.environ["MOODLE_URL"]
     if os.environ.get("MOODLE_TOKEN"):
         cfg["token"] = os.environ["MOODLE_TOKEN"]
@@ -128,9 +162,9 @@ def html_to_text(html: str | None) -> str:
 def fmt_time(ts: int | None) -> str | None:
     if not ts:
         return None
-    d = datetime.fromtimestamp(ts)
+    d = datetime.fromtimestamp(ts, HKT)
     # Built by hand because %-d / %-I don't exist on Windows.
-    return f"{d:%a %b} {d.day} {d.year} {d.hour % 12 or 12}:{d:%M %p}"
+    return f"{d:%a %b} {d.day} {d.year} {d.hour % 12 or 12}:{d:%M %p} HKT"
 
 
 def _flatten(prefix: str, value: Any, out: dict) -> None:
@@ -153,23 +187,59 @@ class Moodle:
     def __init__(self, url: str | None = None, token: str | None = None):
         cfg = load_config()
         self.url = (url or cfg["url"]).rstrip("/")
-        self.token = token or cfg.get("token")
+        site = urlparse(self.url)
+        if site.scheme != "https" or not site.hostname or site.username is not None or site.query or site.fragment:
+            raise MoodleError("Configure Moodle with an HTTPS site URL.", "badsite")
+        self.token = token or (cfg.get("token") if self.url == cfg["url"].rstrip("/") else None)
         if not self.token:
             raise MoodleError(
                 "No Moodle token configured. Run `moodle auth` in a terminal to add one.", "notoken"
             )
-        self.http = httpx.Client(timeout=60, follow_redirects=True,
-                                 headers={"User-Agent": "moodle-mcp/0.1 (MoodleMobile)"})
+        proxy = os.getenv("MOODLE_PROXY")
+        self.route = "proxy" if proxy is not None else "default"
+        try:
+            options = {}
+            if proxy is not None:
+                parsed = urlparse(proxy)
+                if (parsed.scheme not in {"socks5", "http", "https"} or not parsed.hostname or not parsed.port
+                        or parsed.path not in {"", "/"} or parsed.query or parsed.fragment):
+                    raise ValueError
+                seconds = int(os.getenv("MOODLE_PROXY_TIMEOUT", "10"))
+                if not 1 <= seconds <= 60:
+                    raise ValueError
+                options = {"proxy": proxy, "trust_env": False}
+            else:
+                seconds = 60
+            self.http = httpx.Client(timeout=httpx.Timeout(60, connect=seconds), follow_redirects=False,
+                                     headers={"User-Agent": "moodle-mcp/0.1 (MoodleMobile)"}, **options)
+        except (ValueError, httpx.InvalidURL, ImportError):
+            raise MoodleError("Check MOODLE_PROXY and MOODLE_PROXY_TIMEOUT. Expected host, port and 1–60 seconds.",
+                              "badproxy") from None
         self._me: dict | None = None
 
     # -- raw ------------------------------------------------------------
+    def _request(self, method: str, url: str, **kwargs) -> httpx.Response:
+        try:
+            response = self.http.request(method, url, follow_redirects=False, **kwargs)
+            response.raise_for_status()
+            return response
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            raise MoodleError(f"Moodle returned HTTP {status}. Check site access and authentication.", "http") from None
+        except httpx.RequestError:
+            if self.route == "proxy":
+                raise MoodleError("Moodle request via proxy failed. Check the proxy and VPN session.", "proxy") from None
+            raise MoodleError("Could not reach Moodle. Check your connection and site URL.", "network") from None
+
     def call(self, wsfunction: str, **params) -> Any:
         data: dict = {}
         _flatten("", params, data)
         data.update(wstoken=self.token, wsfunction=wsfunction, moodlewsrestformat="json")
-        r = self.http.post(f"{self.url}/webservice/rest/server.php", data=data)
-        r.raise_for_status()
-        out = r.json() if r.content else None
+        r = self._request("POST", f"{self.url}/webservice/rest/server.php", data=data)
+        try:
+            out = r.json() if r.content else None
+        except ValueError:
+            raise MoodleError("Moodle returned a non-JSON response. Check SSO and network access.", "nonjson") from None
         if isinstance(out, dict) and "exception" in out:
             code = out.get("errorcode")
             msg = out.get("message", "Moodle error")
@@ -190,6 +260,7 @@ class Moodle:
             "site": m.get("sitename"), "url": m.get("siteurl"), "release": m.get("release"),
             "userid": m.get("userid"), "username": m.get("username"), "fullname": m.get("fullname"),
             "functions_available": len(m.get("functions", [])),
+            "timezone": "Asia/Hong_Kong", "route": self.route,
         }
 
     def has_function(self, name: str) -> bool:
@@ -496,19 +567,16 @@ class Moodle:
 
     # -- files ------------------------------------------------------------
     def _file_url(self, fileurl: str) -> str:
-        if "/webservice/pluginfile.php" not in fileurl and "/pluginfile.php" in fileurl:
-            fileurl = fileurl.replace("/pluginfile.php", "/webservice/pluginfile.php", 1)
-        sep = "&" if "?" in fileurl else "?"
-        return f"{fileurl}{sep}token={self.token}"
+        url, params, _ = validated_file_url(fileurl, self.url)
+        return url + "?" + urlencode([*params, ("token", self.token)])
 
     def fetch_file(self, fileurl: str) -> tuple[bytes, str, str]:
-        r = self.http.get(self._file_url(fileurl))
-        r.raise_for_status()
+        r = self._request("GET", self._file_url(fileurl))
         ctype = r.headers.get("content-type", "")
         if "application/json" in ctype and r.content[:1] == b"{":
             err = r.json()
             raise MoodleError(err.get("error") or err.get("message") or "File download failed", err.get("errorcode"))
-        name = unquote(Path(urlparse(fileurl).path).name)
+        _, _, name = validated_file_url(fileurl, self.url)
         return r.content, ctype, name
 
     def download(self, fileurl: str, dest: str = "~/Downloads/Moodle") -> str:
@@ -527,10 +595,9 @@ class Moodle:
     def upload_draft(self, path: str, itemid: int = 0) -> int:
         p = Path(path).expanduser()
         with p.open("rb") as fh:
-            r = self.http.post(f"{self.url}/webservice/upload.php",
+            r = self._request("POST", f"{self.url}/webservice/upload.php",
                                data={"token": self.token, "filearea": "draft", "itemid": itemid},
                                files={"file_1": (p.name, fh)})
-        r.raise_for_status()
         res = r.json()
         if isinstance(res, dict) and ("error" in res or "exception" in res):
             raise MoodleError(res.get("error") or res.get("message"), res.get("errorcode"))

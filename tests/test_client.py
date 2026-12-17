@@ -76,7 +76,7 @@ def test_html_to_text_keeps_structure_and_links():
     (datetime(2026, 3, 5, 23, 59), "Thu Mar 5 2026 11:59 PM"),
 ])
 def test_fmt_time_is_portable(when, expected):
-    assert mc.fmt_time(int(when.timestamp())) == expected
+    assert mc.fmt_time(int(when.replace(tzinfo=mc.HKT).timestamp())) == expected + " HKT"
 
 
 def test_fmt_time_handles_missing():
